@@ -44,12 +44,14 @@ export function useAllMembers(branchId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("members")
-        .select("*, member_batches(batch_id)")
+        .select("*, member_batches(batch_id), pt_clients(id)")
         .eq("branch_id", branchId)
         .order("name");
       if (error) throw error;
       const members = (data ?? []) as (import("@/lib/database.types").Member & {
         member_batches: { batch_id: string }[];
+        pt_clients: { id: string }[] | null;
+        also_group?: boolean;
       })[];
       return members.map((m) => ({
         ...m,
@@ -57,6 +59,8 @@ export function useAllMembers(branchId: string | undefined) {
         // first assigned batch id, or null if unassigned
         batchId: m.member_batches?.[0]?.batch_id ?? null,
         batchIds: (m.member_batches ?? []).map((mb) => mb.batch_id),
+        // Pure PT client: has a PT package and is not marked as also doing group classes.
+        ptOnly: (m.pt_clients?.length ?? 0) > 0 && !m.also_group,
       }));
     },
   });
@@ -76,7 +80,11 @@ export function usePTClients(trainerId: string | undefined, branchId: string | u
         .eq("trainer_id", trainerId)
         .eq("member.branch_id", branchId);
       if (error) throw error;
-      return (data ?? []) as (PTClient & { member: MemberWithStatus })[];
+      // Only active PT clients: once the package end date has passed they drop off the list.
+      const today = new Date().toLocaleDateString("en-CA");
+      return ((data ?? []) as (PTClient & { member: MemberWithStatus })[]).filter(
+        (c) => !c.member.expiry_date || c.member.expiry_date >= today
+      );
     },
   });
 }
@@ -88,7 +96,7 @@ export interface TodaysPresence {
 }
 
 // Map of memberId -> the one batch they were marked present in on the given
-// date (by this trainer). A member can only be present in one session per
+// date (by any trainer of the academy: the sheet is shared). A member can only be present in one session per
 // day, so this is also used to hide them from every other batch's roster.
 export function useAttendanceMapForDate(trainerId: string | undefined, date: string) {
   return useQuery({
@@ -98,7 +106,6 @@ export function useAttendanceMapForDate(trainerId: string | undefined, date: str
       const { data: records, error } = await supabase
         .from("attendance_records")
         .select("batch_id, batch:batches(name), entries:attendance_entries(id, member_id)")
-        .eq("trainer_id", trainerId)
         .eq("session_date", date);
       if (error) throw error;
 
@@ -127,15 +134,20 @@ export function useAttendanceRecordForDate(
     queryKey: ["attendance-record", batchId, trainerId, date],
     enabled: !!batchId && !!trainerId,
     queryFn: async () => {
+      // One shared sheet per class per day: merge whatever any trainer has marked.
       const { data, error } = await supabase
         .from("attendance_records")
         .select("*, entries:attendance_entries(*), demo_visitors(*)")
         .eq("batch_id", batchId)
-        .eq("trainer_id", trainerId)
         .eq("session_date", date)
-        .maybeSingle();
+        .order("submitted_at", { ascending: true });
       if (error) throw error;
-      return data;
+      if (!data || data.length === 0) return null;
+      const seen = new Set<string>();
+      const entries = data
+        .flatMap((r: any) => r.entries ?? [])
+        .filter((e: any) => (seen.has(e.member_id) ? false : (seen.add(e.member_id), true)));
+      return { ...data[0], entries, demo_visitors: data.flatMap((r: any) => r.demo_visitors ?? []) } as any;
     },
   });
 }

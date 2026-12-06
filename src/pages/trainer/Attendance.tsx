@@ -26,8 +26,8 @@ async function ensureRecordId(batchId: string, trainerId: string, date: string):
     .from("attendance_records")
     .select("id")
     .eq("batch_id", batchId)
-    .eq("trainer_id", trainerId)
     .eq("session_date", date)
+    .order("submitted_at", { ascending: true })
     .limit(1);
   if (existing && existing.length > 0) return existing[0].id;
 
@@ -129,6 +129,7 @@ export function Attendance() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
+  const [showUnassigned, setShowUnassigned] = useState(false);
   const recordIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -155,11 +156,17 @@ export function Attendance() {
     .filter((m) => {
       if (!batch) return false;
       if (presentIds.has(m.id)) return true;
+      if (m.ptOnly) return false;
       if (!m.batchIds.includes(batch.id)) return false;
       return daysUntil(m.expiry_date) >= -RECENTLY_EXPIRED_DAYS;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const rosterIds = new Set(roster.map((m) => m.id));
+
+  // Paying members who were never given a class time: show them so they never go unseen.
+  const unassigned = allMembers
+    .filter((m) => !m.ptOnly && m.batchIds.length === 0 && daysUntil(m.expiry_date) >= 0 && !rosterIds.has(m.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const presentCount = roster.filter((m) => presentIds.has(m.id)).length;
   const nudgeCount = roster.filter((m) => needsNudge(m.expiry_date, dues.get(m.id))).length;
@@ -221,8 +228,8 @@ export function Attendance() {
           .insert({ attendance_record_id: recordIdRef.current, member_id: memberId, present: true })
           .select("id")
           .single();
-        if (insError) throw insError;
-        setEntryIdByMember((m) => new Map(m).set(memberId, data.id));
+        if (insError && insError.code !== "23505") throw insError; // already ticked by someone else just now
+        if (data) setEntryIdByMember((m) => new Map(m).set(memberId, data.id));
       }
       await refresh();
     } catch (e: any) {
@@ -250,7 +257,10 @@ export function Attendance() {
       if (!recordIdRef.current) recordIdRef.current = await ensureRecordId(batch.id, profile.id, date);
       const { data, error: insError } = await supabase
         .from("attendance_entries")
-        .insert(unmarked.map((m) => ({ attendance_record_id: recordIdRef.current, member_id: m.id, present: true })))
+        .upsert(
+          unmarked.map((m) => ({ attendance_record_id: recordIdRef.current, member_id: m.id, present: true })),
+          { onConflict: "attendance_record_id,member_id", ignoreDuplicates: true }
+        )
         .select("id, member_id");
       if (insError) throw insError;
       setPresentIds((s) => new Set([...s, ...unmarked.map((m) => m.id)]));
@@ -383,6 +393,33 @@ export function Attendance() {
               ))
             )}
           </div>
+
+          {unassigned.length > 0 && (
+            <div className="space-y-2">
+              <button
+                className="flex w-full items-center justify-between px-1 text-left text-sm font-semibold text-white/60"
+                onClick={() => setShowUnassigned((v) => !v)}
+              >
+                <span>No class time set yet ({unassigned.length})</span>
+                <span>{showUnassigned ? "Hide" : "Show"}</span>
+              </button>
+              {showUnassigned && (
+                <div className="card divide-y divide-white/5 overflow-hidden">
+                  {unassigned.map((m) => (
+                    <MemberRow
+                      key={m.id}
+                      member={m}
+                      due={dues.get(m.id)}
+                      present={presentIds.has(m.id)}
+                      saving={savingIds.has(m.id)}
+                      elsewhere={presentElsewhere(m.id) ? presenceMap.get(m.id)?.batchName : undefined}
+                      onToggle={() => toggle(m.id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Someone else came */}
           <div className="space-y-2">

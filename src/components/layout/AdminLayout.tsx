@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { useLiveAttendance } from "@/hooks/useLiveAttendance";
 import clsx from "clsx";
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -6,11 +7,14 @@ import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 
 const links = [
   { to: "/admin", label: "Overview", end: true },
+  { to: "/admin/renewals", label: "💸 Renewals" },
+  { to: "/admin/payments-to-confirm", label: "✅ Payments to confirm" },
   { to: "/admin/members", label: "Members" },
   { to: "/admin/branches", label: "Branches" },
   { to: "/admin/batches", label: "Batches" },
-  { to: "/admin/trainers", label: "Trainers" },
+  { to: "/admin/trainers", label: "Team" },
   { to: "/admin/attendance", label: "Attendance Log" },
+  { to: "/admin/online-leads", label: "🌐 Online Leads" },
   { to: "/admin/demo-visitors", label: "Demo Visitors" },
   { to: "/admin/pt-sessions", label: "PT Sessions" },
   { to: "/admin/expired", label: "Expired Memberships" },
@@ -21,6 +25,7 @@ const links = [
 ];
 
 export function AdminLayout() {
+  useLiveAttendance();
   const { profile, signOut } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
