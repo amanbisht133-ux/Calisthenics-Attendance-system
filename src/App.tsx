@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { OnlineLeads } from "@/components/OnlineLeads";
 import { useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
 import { TrainerLayout } from "@/components/layout/TrainerLayout";
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="/trainer/batch/:batchId" element={<Attendance />} />
           <Route path="/trainer/pt" element={<PTSessions />} />
           <Route path="/trainer/fees" element={<Fees />} />
+          <Route path="/trainer/leads" element={<OnlineLeads />} />
           <Route path="/trainer/*" element={<Navigate to="/trainer" replace />} />
         </Route>
       </Route>
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="/admin/batches" element={<Batches />} />
           <Route path="/admin/trainers" element={<Trainers />} />
           <Route path="/admin/attendance" element={<AttendanceLog />} />
+          <Route path="/admin/online-leads" element={<OnlineLeads canExport />} />
           <Route path="/admin/demo-visitors" element={<DemoVisitors />} />
           <Route path="/admin/pt-sessions" element={<PTSessionsLog />} />
           <Route path="/admin/expired" element={<ExpiredMemberships />} />

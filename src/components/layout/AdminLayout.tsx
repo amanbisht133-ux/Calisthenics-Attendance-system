@@ -14,6 +14,7 @@ const links = [
   { to: "/admin/batches", label: "Batches" },
   { to: "/admin/trainers", label: "Team" },
   { to: "/admin/attendance", label: "Attendance Log" },
+  { to: "/admin/online-leads", label: "🌐 Online Leads" },
   { to: "/admin/demo-visitors", label: "Demo Visitors" },
   { to: "/admin/pt-sessions", label: "PT Sessions" },
   { to: "/admin/expired", label: "Expired Memberships" },

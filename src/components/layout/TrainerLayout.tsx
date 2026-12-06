@@ -36,6 +36,7 @@ function TrainerLayoutInner() {
     { to: "/trainer", label: "Attendance", icon: "✓", end: true },
     ...(hasPT ? [{ to: "/trainer/pt", label: "Personal training", icon: "★", end: false }] : []),
     { to: "/trainer/fees", label: "Fees", icon: "₹", end: false },
+    { to: "/trainer/leads", label: "Leads", icon: "◎", end: false },
   ];
 
   return (
